@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+
+.env
+
+.idea/
+
+bot.log
+*.log
+
+users.db
+user_purchases.json
+
+*.sqlite
+*.sqlite3
+Программы и гайды pdf/
+*.iml
