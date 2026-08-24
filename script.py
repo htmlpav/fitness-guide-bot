@@ -371,6 +371,35 @@ def resolve_file_id(item_key: str, lang: str) -> str:
         return get_guide_file_id(item_key, lang)
     return PRODUCTS.get(item_key, {}).get("file_id", "")
 
+
+# Из каких отдельных гайдов состоит бандл "Все гайды" (bundle_all_muscles).
+# При покупке этого бандла пользователю приходят все эти файлы ПО ОТДЕЛЬНОСТИ
+# (каждый своим сообщением-документом), а не один общий объединённый PDF —
+# так удобнее ориентироваться и переключаться между мышечными группами.
+BUNDLE_MUSCLE_ITEM_KEYS = ["ex_forearms", "ex_shoulders", "ex_chest", "ex_arms", "ex_legs", "ex_abs", "ex_back"]
+
+
+async def send_muscle_bundle(chat_id: int, lang: str) -> list:
+    """
+    Отправляет отдельным сообщением файл каждой мышечной группы вместо одного
+    объединённого PDF для bundle_all_muscles. Возвращает список item_key, для
+    которых не нашёлся file_id или отправка не удалась — вызывающий код
+    использует это, чтобы предупредить админа и дать ему выслать недостающее
+    вручную.
+    """
+    missing = []
+    for key in BUNDLE_MUSCLE_ITEM_KEYS:
+        file_id = resolve_file_id(key, lang)
+        if not file_id:
+            missing.append(key)
+            continue
+        try:
+            await bot.send_document(chat_id=chat_id, document=file_id, caption=GUIDE_TITLES[key])
+        except Exception:
+            logging.exception(f"Failed to deliver bundle file {key} to chat_id={chat_id}")
+            missing.append(key)
+    return missing
+
 # 1. ТЕКСТЫ И ИНТЕРФЕЙС
 TEXTS = {
     "ru": {
@@ -1020,7 +1049,10 @@ async def cmd_start(message: Message, command: CommandObject):
                 TEXTS[lang]["gift_redeemed_for_recipient"].format(title=title),
                 parse_mode="Markdown"
             )
-            await message.answer_document(document=resolve_file_id(item_key, lang), caption=title)
+            if item_key == "bundle_all_muscles":
+                await send_muscle_bundle(user.id, lang)
+            else:
+                await message.answer_document(document=resolve_file_id(item_key, lang), caption=title)
 
             try:
                 await bot.send_message(
@@ -1338,10 +1370,13 @@ async def process_buy_item(callback: CallbackQuery):
             TEXTS[lang]["already_purchased"].format(title=title),
             parse_mode="Markdown"
         )
-        await callback.message.answer_document(
-            document=resolve_file_id(item_key, lang),
-            caption=title
-        )
+        if item_key == "bundle_all_muscles":
+            await send_muscle_bundle(user_id, lang)
+        else:
+            await callback.message.answer_document(
+                document=resolve_file_id(item_key, lang),
+                caption=title
+            )
         return
 
     prices = [LabeledPrice(label=title, amount=product["price"])]
@@ -1449,37 +1484,63 @@ async def process_successful_payment(message: Message):
 
     await message.answer(TEXTS[lang]["success_pay"], parse_mode="Markdown")
 
-    try:
-        await message.answer_document(
-            document=resolve_file_id(item_key, lang),
-            caption=product["title_ru"] if lang == "ru" else product["title_en"]
-        )
-    except Exception:
-        # Деньги уже списаны и покупка уже записана в БД — пользователь не должен
-        # остаться без файла и без объяснений. Сообщаем ему и шлём алерт админу,
-        # чтобы файл выдали руками (например, если file_id оказался невалидным).
-        logging.exception(f"Failed to deliver file for item_key={item_key}, user={user_id}")
+    if item_key == "bundle_all_muscles":
+        # Бандл "Все гайды" присылаем не одним объединённым PDF, а каждой
+        # мышечной группой отдельным сообщением — см. send_muscle_bundle().
+        missing = await send_muscle_bundle(user_id, lang)
+        if missing:
+            missing_titles = ", ".join(GUIDE_TITLES[k] for k in missing)
+            await message.answer(
+                f"⚠️ Не все файлы удалось отправить сразу: {missing_titles}. "
+                f"Мы уже знаем о проблеме и вышлем их вручную в ближайшее время."
+                if lang == "ru" else
+                f"⚠️ Not all files could be sent right away: {missing_titles}. "
+                f"We're aware of the issue and will send them to you manually shortly."
+            )
+            await bot.send_message(
+                chat_id=config.ADMIN_ID,
+                text=(
+                    f"🚨 **Не все файлы бандла отправлены!**\n"
+                    f"Продукт: {product['title_ru']} (`{item_key}`)\n"
+                    f"Пользователь ID: `{user_id}`\n"
+                    f"charge_id: `{charge_id}`\n"
+                    f"Отсутствуют: {missing_titles}\n"
+                    f"Нужно выслать вручную."
+                ),
+                parse_mode="Markdown"
+            )
+    else:
+        try:
+            await message.answer_document(
+                document=resolve_file_id(item_key, lang),
+                caption=product["title_ru"] if lang == "ru" else product["title_en"]
+            )
+        except Exception:
+            # Деньги уже списаны и покупка уже записана в БД — пользователь не должен
+            # остаться без файла и без объяснений. Сообщаем ему и шлём алерт админу,
+            # чтобы файл выдали руками (например, если file_id оказался невалидным).
+            logging.exception(f"Failed to deliver file for item_key={item_key}, user={user_id}")
 
-        await message.answer(
-            "⚠️ Оплата прошла успешно, но при отправке файла произошла ошибка. "
-            "Мы уже знаем о проблеме и вышлем файл вручную в ближайшее время."
-            if lang == "ru" else
-            "⚠️ Your payment went through, but something went wrong while sending the file. "
-            "We're aware of the issue and will send it to you manually shortly."
-        )
+            await message.answer(
+                "⚠️ Оплата прошла успешно, но при отправке файла произошла ошибка. "
+                "Мы уже знаем о проблеме и вышлем файл вручную в ближайшее время."
+                if lang == "ru" else
+                "⚠️ Your payment went through, but something went wrong while sending the file. "
+                "We're aware of the issue and will send it to you manually shortly."
+            )
 
-        await bot.send_message(
-            chat_id=config.ADMIN_ID,
-            text=(
-                f"🚨 **Ошибка выдачи файла после оплаты!**\n"
-                f"Продукт: {product['title_ru']} (`{item_key}`)\n"
-                f"Пользователь ID: `{user_id}`\n"
-                f"charge_id: `{charge_id}`\n"
-                f"Нужно выслать файл вручную."
-            ),
-            parse_mode="Markdown"
-        )
-        return
+            await bot.send_message(
+                chat_id=config.ADMIN_ID,
+                text=(
+                    f"🚨 **Ошибка выдачи файла после оплаты!**\n"
+                    f"Продукт: {product['title_ru']} (`{item_key}`)\n"
+                    f"Пользователь ID: `{user_id}`\n"
+                    f"charge_id: `{charge_id}`\n"
+                    f"Нужно выслать файл вручную."
+                ),
+                parse_mode="Markdown"
+            )
+            return
 
     username = message.from_user.username
     username_display = f"@{username}" if username else "(без юзернейма)"
