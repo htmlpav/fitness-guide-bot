@@ -269,18 +269,53 @@ GUIDE_FILENAME_MAP = {
 
     "bundle_all_programs.pdf": ("bundle_all_programs", "ru"),
     "bundle_all_programs_eng.pdf": ("bundle_all_programs", "en"),
+
+    # Видео-разборы техники — по той же схеме, что и PDF: если отправить видео
+    # БОТУ КАК ФАЙЛ (📎 → «Файл», а не через галерею/видеокружок) с одним из
+    # этих имён, оно ловится тем же catch_doc_id() и мгновенно подключается —
+    # Telegram сохраняет оригинальное имя файла только при отправке именно как
+    # файл, поэтому это важно. Видео для платных групп мышц — это бонус: если
+    # для конкретной группы видео не подключено, гайд всё равно продаётся и
+    # доставляется, просто без видео-довеска (см. send_video_bonus_if_available).
+    "predplechya_video.mp4": ("ex_forearms_video", "ru"),
+    "predplechya_video_eng.mp4": ("ex_forearms_video", "en"),
+
+    "plechi_video.mp4": ("ex_shoulders_video", "ru"),
+    "plechi_video_eng.mp4": ("ex_shoulders_video", "en"),
+
+    "grud_video.mp4": ("ex_chest_video", "ru"),
+    "grud_video_eng.mp4": ("ex_chest_video", "en"),
+
+    "ruki_video.mp4": ("ex_arms_video", "ru"),
+    "ruki_video_eng.mp4": ("ex_arms_video", "en"),
+
+    "nogi_video.mp4": ("ex_legs_video", "ru"),
+    "nogi_video_eng.mp4": ("ex_legs_video", "en"),
+
+    "press_video.mp4": ("ex_abs_video", "ru"),
+    "press_video_eng.mp4": ("ex_abs_video", "en"),
+
+    "spina_video.mp4": ("ex_back_video", "ru"),
+    "spina_video_eng.mp4": ("ex_back_video", "en"),
 }
 
 # Человекочитаемые названия для сообщений в чате.
 GUIDE_TITLES = {
     "guide_sleep": "Сон",
     "ex_forearms": "Предплечья",
+    "ex_forearms_video": "Предплечья (видео)",
     "ex_shoulders": "Плечи",
+    "ex_shoulders_video": "Плечи (видео)",
     "ex_chest": "Грудь",
+    "ex_chest_video": "Грудь (видео)",
     "ex_arms": "Руки",
+    "ex_arms_video": "Руки (видео)",
     "ex_legs": "Ноги",
+    "ex_legs_video": "Ноги (видео)",
     "ex_abs": "Пресс",
+    "ex_abs_video": "Пресс (видео)",
     "ex_back": "Спина",
+    "ex_back_video": "Спина (видео)",
     "bundle_all_muscles": "Все гайды (комплект)",
     "prog_beg_1": "Программа: Новичок",
     "prog_exp_1": "Программа: Опытный",
@@ -385,7 +420,8 @@ async def send_muscle_bundle(chat_id: int, lang: str) -> list:
     объединённого PDF для bundle_all_muscles. Возвращает список item_key, для
     которых не нашёлся file_id или отправка не удалась — вызывающий код
     использует это, чтобы предупредить админа и дать ему выслать недостающее
-    вручную.
+    вручную. Если для какой-то группы подключён видео-разбор — он идёт
+    следом за PDF этой же группы бонусом (см. send_video_bonus_if_available).
     """
     missing = []
     for key in BUNDLE_MUSCLE_ITEM_KEYS:
@@ -398,7 +434,36 @@ async def send_muscle_bundle(chat_id: int, lang: str) -> list:
         except Exception:
             logging.exception(f"Failed to deliver bundle file {key} to chat_id={chat_id}")
             missing.append(key)
+            continue
+        await send_video_bonus_if_available(chat_id, key, lang)
     return missing
+
+
+async def send_video_bonus_if_available(chat_id: int, item_key: str, lang: str) -> None:
+    """
+    Если для этой мышечной группы подключён видео-разбор техники (см.
+    GUIDE_FILENAME_MAP, ключи вида "<item_key>_video"), отправляет его следом
+    за PDF-гайдом как бонус. Видео — это ДОВЕСОК, а не отдельный обязательный
+    товар: если для какой-то группы видео ещё не загружено, функция просто
+    тихо ничего не делает — гайд всё равно уже доставлен, ничего не сломано.
+    """
+    video_key = f"{item_key}_video"
+    if video_key not in GUIDE_TITLES:
+        return
+
+    video_file_id = get_guide_file_id(video_key, lang)
+    if not video_file_id:
+        return
+
+    try:
+        await bot.send_document(
+            chat_id=chat_id,
+            document=video_file_id,
+            caption="🎥 Видео-разбор техники в довесок к гайду 💪" if lang == "ru"
+            else "🎥 Bonus technique video breakdown 💪"
+        )
+    except Exception:
+        logging.exception(f"Failed to deliver bonus video {video_key} to chat_id={chat_id}")
 
 # 1. ТЕКСТЫ И ИНТЕРФЕЙС
 TEXTS = {
@@ -731,7 +796,6 @@ PRODUCTS = {
     # Мышечные группы (file_id подставляется динамически под язык пользователя
     # через get_guide_file_id() — см. GUIDE_FILENAME_MAP выше)
     "ex_forearms": {"title_ru": "Гайд: Предплечья", "title_en": "Forearms Guide", "price": 0,
-                    "video_id": "VIDEO_ID_FOREARMS",
                     "label_ru": "🎁 Предплечья", "label_en": "🎁 Forearms"},
     "ex_shoulders": {"title_ru": "Гайд: 3D Плечи", "title_en": "3D Shoulders Guide", "price": 44,
                      "label_ru": "💪 3D Плечи", "label_en": "💪 3D Shoulders"},
@@ -992,7 +1056,33 @@ async def catch_doc_id(message: Message):
 
 @router.message(F.video)
 async def catch_video_id(message: Message):
-    await message.answer(f"✅ VIDEO FILE_ID: `{message.video.file_id}`", parse_mode="Markdown")
+    """
+    Срабатывает, когда видео отправлено боту КАК ВИДЕО (через галерею/кружок),
+    а не как файл. В этом случае Telegram обычно НЕ сохраняет оригинальное имя
+    файла (message.video.file_name чаще всего None), поэтому автоматически
+    сопоставить его с товаром через GUIDE_FILENAME_MAP нельзя — в отличие от
+    PDF-гайдов и видео, отправленных как файл (см. catch_doc_id, который как
+    раз и обрабатывает такой сценарий по имени файла).
+
+    Поэтому здесь просто отдаём admin'у сырой file_id, чтобы при желании
+    вписать его в guide_file_ids.json вручную под ключом "ex_forearms_video:ru"
+    (или "...:en"), но в первую очередь подсказываем более простой путь —
+    прислать видео заново как ФАЙЛ.
+    """
+    if message.from_user.id != config.ADMIN_ID:
+        return
+
+    await message.answer(
+        "🎥 Видео получено, но как видео-сообщение — Telegram обычно не "
+        "сохраняет имя файла в таком виде, поэтому автоматически подключить "
+        "его не получится.\n\n"
+        "**Самый простой способ:** пришли это же видео ещё раз через "
+        "📎 → «Файл» (не через галерею!) под именем `predplechya_video.mp4` "
+        "(RU) или `predplechya_video_eng.mp4` (EN) — тогда оно подключится "
+        "автоматически, как и PDF-гайды.\n\n"
+        f"Если всё же нужно вручную — вот file_id этого видео:\n`{message.video.file_id}`",
+        parse_mode="Markdown"
+    )
 
 
 # --- НАВИГАЦИЯ ---
@@ -1053,6 +1143,7 @@ async def cmd_start(message: Message, command: CommandObject):
                 await send_muscle_bundle(user.id, lang)
             else:
                 await message.answer_document(document=resolve_file_id(item_key, lang), caption=title)
+                await send_video_bonus_if_available(user.id, item_key, lang)
 
             try:
                 await bot.send_message(
@@ -1166,8 +1257,21 @@ async def send_free_doc(callback: CallbackQuery):
 @router.callback_query(F.data == "send_free_video")
 async def send_free_video(callback: CallbackQuery):
     await callback.answer()
-    lang = get_lang(callback.from_user.id)
-    await callback.message.answer(TEXTS[lang]["video_not_connected"])
+    user_id = callback.from_user.id
+    lang = get_lang(user_id)
+
+    video_file_id = get_guide_file_id("ex_forearms_video", lang)
+    if not video_file_id:
+        await callback.message.answer(TEXTS[lang]["video_not_connected"])
+        return
+
+    await callback.message.answer_document(
+        document=video_file_id,
+        caption="🎥 **Твой бесплатный видео-разбор техники на предплечья готов!**\n\nСмотри и применяй на тренировке 💪"
+        if lang == "ru" else
+        "🎥 **Your free forearms technique video breakdown is ready!**\n\nWatch it and apply it in your next workout 💪"
+    )
+    schedule_free_followup(user_id, "ex_forearms")
 
 
 # --- БЕСПЛАТНЫЙ РАЗДЕЛ: ГАЙД НА СОН ---
@@ -1377,6 +1481,7 @@ async def process_buy_item(callback: CallbackQuery):
                 document=resolve_file_id(item_key, lang),
                 caption=title
             )
+            await send_video_bonus_if_available(user_id, item_key, lang)
         return
 
     prices = [LabeledPrice(label=title, amount=product["price"])]
@@ -1515,6 +1620,7 @@ async def process_successful_payment(message: Message):
                 document=resolve_file_id(item_key, lang),
                 caption=product["title_ru"] if lang == "ru" else product["title_en"]
             )
+            await send_video_bonus_if_available(user_id, item_key, lang)
         except Exception:
             # Деньги уже списаны и покупка уже записана в БД — пользователь не должен
             # остаться без файла и без объяснений. Сообщаем ему и шлём алерт админу,
@@ -1686,7 +1792,7 @@ async def check_pdf_status(message: Message):
     total = len(GUIDE_FILENAME_MAP)
 
     text = (
-        f"📄 **Статус PDF-гайдов** ({loaded_count}/{total} загружено)\n\n"
+        f"📄 **Статус файлов гайдов** ({loaded_count}/{total} загружено)\n\n"
         + "\n".join(lines)
     )
 
