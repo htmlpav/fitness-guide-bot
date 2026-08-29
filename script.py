@@ -59,7 +59,7 @@ async def global_error_handler(event: ErrorEvent) -> bool:
             user = event.update.callback_query.from_user
 
         if user is not None:
-            db.mark_user_blocked(user.id)
+            await db.mark_user_blocked(user.id)
             logging.warning(f"Пользователь {user.id} заблокировал бота (Forbidden)")
         else:
             logging.warning("Получен Forbidden, но не удалось определить пользователя из апдейта")
@@ -1094,7 +1094,7 @@ async def cmd_start(message: Message, command: CommandObject):
 
     # Создаёт пользователя в users.db, если его ещё нет, либо обновляет
     # last_seen (и username/имя на случай, если он их сменил).
-    db.upsert_user(
+    await db.upsert_user(
         telegram_id=user.id,
         username=user.username,
         full_name=user.full_name,
@@ -1114,7 +1114,7 @@ async def cmd_start(message: Message, command: CommandObject):
     if args and args.startswith("redeem_"):
         code = args[len("redeem_"):]
         lang = get_lang(user.id)
-        gift = db.redeem_gift_code(code, redeemed_by=user.id)
+        gift = await db.redeem_gift_code(code, redeemed_by=user.id)
 
         if gift is None:
             await message.answer(TEXTS[lang]["gift_already_used"])
@@ -1126,7 +1126,7 @@ async def cmd_start(message: Message, command: CommandObject):
             # обычную (не подарочную) покупку с ценой 0, чтобы он мог свободно
             # получать файл повторно через has_purchased(), а выручка не
             # задваивалась (её уже учли в момент оплаты дарителем).
-            db.record_purchase(
+            await db.record_purchase(
                 telegram_id=user.id,
                 item_key=item_key,
                 title=title,
@@ -1198,15 +1198,15 @@ async def process_menu_navigation(callback: CallbackQuery):
 
 # --- БЕСПЛАТНЫЙ РАЗДЕЛ: ДЕНЬ НА СУШКЕ ---
 
-def schedule_free_followup(telegram_id: int, item_key: str) -> None:
+async def schedule_free_followup(telegram_id: int, item_key: str) -> None:
     """
     Планирует догревающее сообщение через FREE_FOLLOWUP_DELAY_SECONDS после
     того, как пользователь получил бесплатный гайд. Сначала отменяет уже
     запланированный follow-up по этому же товару (если человек, например,
     повторно открыл бесплатный гайд), чтобы не задваивать сообщения.
     """
-    db.cancel_scheduled(telegram_id, item_key=item_key, kind="free_followup")
-    db.schedule_message(
+    await db.cancel_scheduled(telegram_id, item_key=item_key, kind="free_followup")
+    await db.schedule_message(
         telegram_id,
         kind="free_followup",
         item_key=item_key,
@@ -1226,7 +1226,7 @@ async def process_free_drying_day(callback: CallbackQuery):
     ])
 
     await callback.message.edit_text(TEXTS[lang]["drying_day_text"], reply_markup=back_kb, parse_mode="Markdown")
-    schedule_free_followup(callback.from_user.id, "drying_day")
+    await schedule_free_followup(callback.from_user.id, "drying_day")
 
 
 # --- БЕСПЛАТНЫЙ РАЗДЕЛ: ПРЕДПЛЕЧЬЯ ---
@@ -1251,7 +1251,7 @@ async def send_free_doc(callback: CallbackQuery):
         document=get_guide_file_id("ex_forearms", lang),
         caption="📄 **Твой бесплатный PDF-гайд на предплечья готов!**\n\nПрименяй технику на тренировке 💪"
     )
-    schedule_free_followup(callback.from_user.id, "ex_forearms")
+    await schedule_free_followup(callback.from_user.id, "ex_forearms")
 
 
 @router.callback_query(F.data == "send_free_video")
@@ -1271,7 +1271,7 @@ async def send_free_video(callback: CallbackQuery):
         if lang == "ru" else
         "🎥 **Your free forearms technique video breakdown is ready!**\n\nWatch it and apply it in your next workout 💪"
     )
-    schedule_free_followup(user_id, "ex_forearms")
+    await schedule_free_followup(user_id, "ex_forearms")
 
 
 # --- БЕСПЛАТНЫЙ РАЗДЕЛ: ГАЙД НА СОН ---
@@ -1305,7 +1305,7 @@ async def process_free_sleep_guide(callback: CallbackQuery):
         caption=caption,
         parse_mode="Markdown"
     )
-    schedule_free_followup(callback.from_user.id, "sleep_guide")
+    await schedule_free_followup(callback.from_user.id, "sleep_guide")
 
 
 # --- КВИЗ "ПОДБОР ПРОГРАММЫ" ---
@@ -1450,7 +1450,7 @@ async def finalize_quiz(message: Message, user_id: int, lang: str, goal: str, ex
     # Если после квиза не купят сразу — через FREE_FOLLOWUP_DELAY_SECONDS
     # напомним именно про рекомендованную по квизу программу (см.
     # FREE_FOLLOWUP_CONTENT["quiz_prog_beg_1"/"quiz_prog_exp_1"]).
-    schedule_free_followup(user_id, f"quiz_{program_key}")
+    await schedule_free_followup(user_id, f"quiz_{program_key}")
 
 
 # --- ОПЛАТА В TELEGRAM STARS ---
@@ -1469,7 +1469,7 @@ async def process_buy_item(callback: CallbackQuery):
 
     # Товар уже куплен этим пользователем ранее — не заставляем платить снова,
     # а сразу присылаем файл бесплатно.
-    if has_purchased(user_id, item_key):
+    if await has_purchased(user_id, item_key):
         await callback.message.answer(
             TEXTS[lang]["already_purchased"].format(title=title),
             parse_mode="Markdown"
@@ -1501,8 +1501,8 @@ async def process_buy_item(callback: CallbackQuery):
     # оплата так и не пройдёт, мягко напомним. cancel_scheduled() сначала убирает
     # более раннее напоминание по этому же товару (если человек открывал счёт
     # на него уже не в первый раз), чтобы не задваивать сообщения.
-    db.cancel_scheduled(user_id, item_key=item_key, kind="abandoned_invoice")
-    db.schedule_message(
+    await db.cancel_scheduled(user_id, item_key=item_key, kind="abandoned_invoice")
+    await db.schedule_message(
         user_id, kind="abandoned_invoice", item_key=item_key,
         delay_seconds=ABANDONED_INVOICE_DELAY_SECONDS,
     )
@@ -1538,8 +1538,8 @@ async def process_gift_item(callback: CallbackQuery):
 
     PENDING_INVOICES[user_id] = invoice_msg.message_id
 
-    db.cancel_scheduled(user_id, item_key=item_key, kind="abandoned_gift_invoice")
-    db.schedule_message(
+    await db.cancel_scheduled(user_id, item_key=item_key, kind="abandoned_gift_invoice")
+    await db.schedule_message(
         user_id, kind="abandoned_gift_invoice", item_key=item_key,
         delay_seconds=ABANDONED_INVOICE_DELAY_SECONDS,
     )
@@ -1563,7 +1563,7 @@ async def process_successful_payment(message: Message):
     lang = get_lang(user_id)
     charge_id = message.successful_payment.telegram_payment_charge_id
 
-    is_new = db.record_purchase(
+    is_new = await db.record_purchase(
         telegram_id=user_id,
         item_key=item_key,
         title=product["title_ru"],
@@ -1581,7 +1581,7 @@ async def process_successful_payment(message: Message):
     # Платёж прошёл — напоминание о "брошенном счёте" по этому товару больше не
     # актуально (отменяем оба вида: и обычный, и подарочный, на случай если
     # человек одновременно держал открытыми два счёта на один и тот же товар).
-    db.cancel_scheduled(user_id, item_key=item_key)
+    await db.cancel_scheduled(user_id, item_key=item_key)
 
     if is_gift_purchase:
         await process_gift_payment(message, item_key, product, charge_id)
@@ -1674,7 +1674,7 @@ async def process_gift_payment(message: Message, item_key: str, product: dict, c
     title = product["title_ru"] if lang == "ru" else product["title_en"]
 
     code = secrets.token_urlsafe(6)
-    db.create_gift_code(
+    await db.create_gift_code(
         code=code,
         item_key=item_key,
         title=product["title_ru"],
@@ -1713,7 +1713,7 @@ async def process_refunded_payment(message: Message):
     счёт заново, а не выдаст файл бесплатно.
     """
     charge_id = message.refunded_payment.telegram_payment_charge_id
-    refunded = db.mark_refunded(charge_id)
+    refunded = await db.mark_refunded(charge_id)
 
     if refunded is None:
         # Либо покупки с таким charge_id нет в базе, либо она уже была
@@ -1749,7 +1749,7 @@ async def check_stats(message: Message):
     if message.from_user.id != config.ADMIN_ID:
         return
 
-    s = db.get_stats()
+    s = await db.get_stats()
 
     top_lines = "\n".join(
         f"   {i}. {title} — {cnt} шт. ({revenue}⭐)"
@@ -1899,7 +1899,7 @@ async def deliver_scheduled_message(row: dict) -> None:
     except TelegramForbiddenError:
         # Пользователь заблокировал бота — помечаем в БД (пригодится для
         # будущих рассылок) и логируем коротко, без полного traceback.
-        db.mark_user_blocked(telegram_id)
+        await db.mark_user_blocked(telegram_id)
         logging.warning(
             f"Scheduled message kind={kind} user={telegram_id} item={item_key}: "
             f"пользователь заблокировал бота"
@@ -1915,7 +1915,7 @@ async def deliver_scheduled_message(row: dict) -> None:
 async def scheduled_messages_worker() -> None:
     while True:
         try:
-            due = db.pop_due_scheduled_messages()
+            due = await db.pop_due_scheduled_messages()
             for row in due:
                 await deliver_scheduled_message(row)
         except Exception:
@@ -1927,15 +1927,38 @@ async def scheduled_messages_worker() -> None:
 async def main():
     global BOT_USERNAME
 
-    db.init_db()
+    # Подключение к PostgreSQL — обязательно ДО любых обращений к БД.
+    # init_pool() сам бросит понятную RuntimeError, если DATABASE_URL не задан
+    # или база недоступна (см. db.py) — тогда __main__ ниже покажет её и
+    # завершит процесс, а не даст боту молча стартовать без рабочей БД.
+    await db.init_pool(config.DATABASE_URL)
+    logging.info("Подключение к PostgreSQL установлено")
+
+    await db.init_db()
 
     me = await bot.get_me()
     BOT_USERNAME = me.username
 
     dp.include_router(router)
-    asyncio.create_task(scheduled_messages_worker())
-    await dp.start_polling(bot)
+    worker_task = asyncio.create_task(scheduled_messages_worker())
+
+    try:
+        await dp.start_polling(bot)
+    finally:
+        worker_task.cancel()
+        await db.close_pool()
+        logging.info("Соединение с PostgreSQL закрыто, бот остановлен")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except RuntimeError as e:
+        # init_pool() поднимает RuntimeError с понятным текстом, если
+        # DATABASE_URL не задан или PostgreSQL недоступен — показываем это
+        # явно и завершаем процесс с ненулевым кодом (важно для Railway:
+        # так деплой будет виден как упавший, а не тихо "работающий" без БД).
+        logging.error(f"Не удалось запустить бота: {e}")
+        raise SystemExit(1)
+    except KeyboardInterrupt:
+        logging.info("Остановлено вручную (Ctrl+C)")
