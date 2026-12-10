@@ -77,7 +77,9 @@ gift_codes
 import asyncpg
 from datetime import datetime, timedelta
 from typing import Optional
+import os
 
+DB_PATH = os.getenv("DB_PATH", "users.db")
 # Пул соединений создаётся один раз при старте бота через init_pool() и живёт
 # всё время работы процесса. Все функции модуля берут соединение из него —
 # ни одна не открывает соединение напрямую, это и даёт неблокирующий доступ
