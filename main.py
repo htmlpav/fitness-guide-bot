@@ -1,10 +1,10 @@
-n = int(input())
-s = []
-for i in range(n):
-    s.append(input())
-for i in range(n):
-    if s[i][0]!="а" and s[i][0]!="б" and s[i][0]!="в":
-        print("NO")
-        exit(0)
+from sys import stdin
 
-print("YES")
+a = []
+
+for line in stdin:
+    s = line.split()  # Разделяем строку на отдельные элементы (токены)
+    for num_str in s:  # Проходим по каждому элементу в строке
+        a.append(int(num_str))  # Превращаем в число и добавляем в список
+
+print(sum(a))

@@ -234,6 +234,9 @@ GUIDE_FILE_IDS_PATH = "guide_file_ids.json"
 # Какое имя файла соответствует какому товару в каталоге PRODUCTS и какому языку.
 # Ключ словаря — имя файла (нижний регистр), значение — (product_key, lang).
 GUIDE_FILENAME_MAP = {
+    "bzhu_guide.pdf": ("guide_kbzhu", "ru"),
+    "bzhu_guide_eng.pdf": ("guide_kbzhu", "en"),
+
     "son_vosstanovlenie_i_trenirovki.pdf": ("guide_sleep", "ru"),
     "son_vosstanovlenie_i_trenirovki_eng.pdf": ("guide_sleep", "en"),
 
@@ -300,7 +303,12 @@ GUIDE_FILENAME_MAP = {
 }
 
 # Человекочитаемые названия для сообщений в чате.
+# Старые товары, объединённые с другими: ключ -> актуальный товар.
+# Нужно для старых кнопок, счетов, напоминаний и подарочных ссылок.
+ITEM_ALIASES = {"guide_top_foods": "guide_kbzhu"}
+
 GUIDE_TITLES = {
+    "guide_kbzhu": "КБЖУ и питание",
     "guide_sleep": "Сон",
     "ex_forearms": "Предплечья",
     "ex_forearms_video": "Предплечья (видео)",
@@ -402,6 +410,7 @@ def resolve_file_id(item_key: str, lang: str) -> str:
     товаров (КБЖУ, топ-продукты) — это статичный "file_id" прямо в каталоге
     PRODUCTS.
     """
+    item_key = ITEM_ALIASES.get(item_key, item_key)
     if item_key in GUIDE_TITLES:
         return get_guide_file_id(item_key, lang)
     return PRODUCTS.get(item_key, {}).get("file_id", "")
@@ -490,7 +499,7 @@ TEXTS = {
             "• Видео с четкой траекторией движения без «воды»\n"
             "• Разбор 3 главных ошибок, убивающих прогресс\n"
             "• Фишки для максимальной гипертрофии и эстетики\n\n"
-            "🏆 **Полный комплект (все гайды)** — всего 169⭐, экономия 15%\n\n"
+            "🏆 **Полный комплект (все гайды)** — всего 194⭐, экономия 15%\n\n"
             "Жми на кнопку ниже, чтобы забрать бесплатный гайд или открыть доступ к остальным группам мышц 👇\n\n"
             "**💪 Выбери интересующую группу мышц:**\n\n"
             "💡 Стоимость каждого гайда определена индивидуально с учётом его ценности и содержания."
@@ -508,7 +517,7 @@ TEXTS = {
             "• Видео-разборы техники к каждому упражнению\n\n"
             "🟢 **Новичок** — Fullbody на 3 дня в неделю\n"
             "🟡 **Опытный** — Верх/Низ либо Тяни/Толкай/Ноги\n"
-            "🏆 **Все программы сразу** — с экономией 15%\n\n"
+            "🏆 **Все программы сразу** — с экономией 32%\n\n"
             "Выбери свой уровень и забирай готовый план 👇"
         ),
 
@@ -646,7 +655,7 @@ TEXTS = {
             "• Video with a clear movement path, no filler\n"
             "• Breakdown of the 3 biggest mistakes killing your progress\n"
             "• Tips for maximum hypertrophy and aesthetics\n\n"
-            "🏆 **All Guides bundle** — only 169⭐, save 15%\n\n"
+            "🏆 **All Guides bundle** — only 194⭐, save 15%\n\n"
             "Click below to get your free guide or unlock the remaining muscle groups 👇\n\n"
             "**💪 Pick the muscle group you're interested in:**\n\n"
             "💡 Each guide's price is set individually based on its value and content."
@@ -658,7 +667,7 @@ TEXTS = {
             "Designed for maximum hypertrophy without overtraining.\n\n"
             "🟢 **Beginner** — Fullbody, 3 days a week\n"
             "🟡 **Intermediate** — Upper/Lower or Push/Pull/Legs\n"
-            "🏆 **All Bundle** — every program, save 15%\n\n"
+            "🏆 **All Bundle** — every program, save 32%\n\n"
             "Select your level below 👇"
         ),
 
@@ -783,11 +792,12 @@ TEXTS = {
 # счёт на оплату автоматически останутся синхронными.
 PRODUCTS = {
     # Гайды по питанию
-    "guide_kbzhu": {"title_ru": "Гайд по расчету КБЖУ и Питанию", "title_en": "Nutrition & Macro Guide", "price": 50,
-                    "file_id": "FILE_ID_KBZHU",
-                    "label_ru": "📘 Гайд по расчету КБЖУ и Питанию", "label_en": "📘 Nutrition & Macro Calculation Guide"},
+    "guide_kbzhu": {"title_ru": "Гайд по КБЖУ и питанию", "title_en": "Nutrition & Macro Guide", "price": 58,
+                    "label_ru": "📘 КБЖУ, питание и топ продуктов", "label_en": "📘 Macros, Nutrition & Top Foods"},
+    # Объединён с guide_kbzhu и скрыт из меню. Не удалять: на ключ ссылаются
+    # старые покупки, счета и подарочные ссылки.
     "guide_top_foods": {"title_ru": "Гайд: Топ блюд и продуктов для добора БЖУ",
-                        "title_en": "Top Foods for Macros Guide", "price": 40, "file_id": "FILE_ID_TOP_FOODS",
+                        "title_en": "Top Foods for Macros Guide", "price": 46, "file_id": "FILE_ID_TOP_FOODS",
                         "label_ru": "🍳 Лучшие блюда и продукты для добора БЖУ",
                         "label_en": "🍳 Best Foods & Meals to Hit Your Macros"},
 
@@ -797,32 +807,32 @@ PRODUCTS = {
     # через get_guide_file_id() — см. GUIDE_FILENAME_MAP выше)
     "ex_forearms": {"title_ru": "Гайд: Предплечья", "title_en": "Forearms Guide", "price": 0,
                     "label_ru": "🎁 Предплечья", "label_en": "🎁 Forearms"},
-    "ex_shoulders": {"title_ru": "Гайд: 3D Плечи", "title_en": "3D Shoulders Guide", "price": 44,
+    "ex_shoulders": {"title_ru": "Гайд: 3D Плечи", "title_en": "3D Shoulders Guide", "price": 51,
                      "label_ru": "💪 3D Плечи", "label_en": "💪 3D Shoulders"},
-    "ex_chest": {"title_ru": "Гайд: Грудь", "title_en": "Chest Guide", "price": 34,
+    "ex_chest": {"title_ru": "Гайд: Грудь", "title_en": "Chest Guide", "price": 39,
                 "label_ru": "💥 Грудь", "label_en": "💥 Chest"},
-    "ex_arms": {"title_ru": "Гайд: Руки", "title_en": "Arms Guide", "price": 34,
+    "ex_arms": {"title_ru": "Гайд: Руки", "title_en": "Arms Guide", "price": 39,
                "label_ru": "💪 Руки", "label_en": "💪 Arms"},
-    "ex_legs": {"title_ru": "Гайд: Ноги", "title_en": "Legs Guide", "price": 19,
+    "ex_legs": {"title_ru": "Гайд: Ноги", "title_en": "Legs Guide", "price": 22,
                "label_ru": "🦵 Ноги", "label_en": "🦵 Legs"},
-    "ex_abs": {"title_ru": "Гайд: Пресс", "title_en": "Abs Guide", "price": 29,
+    "ex_abs": {"title_ru": "Гайд: Пресс", "title_en": "Abs Guide", "price": 33,
               "label_ru": "🔥 Пресс", "label_en": "🔥 Abs"},
-    "ex_back": {"title_ru": "Гайд: Спина V формы", "title_en": "V-Shape Back Guide", "price": 39,
+    "ex_back": {"title_ru": "Гайд: Спина V формы", "title_en": "V-Shape Back Guide", "price": 45,
                "label_ru": "🏔️ Спина V", "label_en": "🏔️ V-Back"},
     "bundle_all_muscles": {"title_ru": "Все гайды (Полный комплект)", "title_en": "Full Bundle (All Guides)",
-                           "price": 169,
+                           "price": 194,
                            "label_ru": "🏆 Все сразу", "label_en": "🏆 All Bundle",
                            "badge_ru": "[Экономия 15%]", "badge_en": "[Save 15%]"},
 
     # Программы тренировок (file_id тоже подставляется динамически под язык
     # пользователя — см. GUIDE_FILENAME_MAP выше)
-    "prog_beg_1": {"title_ru": "Программа: Fullbody Новичок", "title_en": "Program: Fullbody Beginner", "price": 49,
+    "prog_beg_1": {"title_ru": "Программа: Fullbody Новичок", "title_en": "Program: Fullbody Beginner", "price": 79,
                    "label_ru": "🟢 Новичок: Fullbody (3 дня)", "label_en": "🟢 Beginner: Fullbody (3 Days)"},
     "prog_exp_1": {"title_ru": "Программа: Опытный (Верх/Низ или Тяни/Толкай/Ноги)",
-                   "title_en": "Program: Intermediate (Upper/Lower or PPL)", "price": 99,
+                   "title_en": "Program: Intermediate (Upper/Lower or PPL)", "price": 139,
                    "label_ru": "🟡 Опытный: Верх/Низ либо Тяни/Толкай/Ноги", "label_en": "🟡 Pro: Upper/Lower or PPL"},
     "bundle_all_programs": {"title_ru": "Комплект: Все программы тренировок", "title_en": "All Workout Programs Bundle",
-                            "price": 129,
+                            "price": 148,
                             "label_ru": "🏆 Всё сразу", "label_en": "🏆 All Bundle"}
 }
 
@@ -898,7 +908,7 @@ def kb_gift_catalog(lang: str):
     rows = [
         [InlineKeyboardButton(text=product_button_text(key, lang), callback_data=f"gift_item:{key}")]
         for key, product in PRODUCTS.items()
-        if product["price"] > 0
+        if product["price"] > 0 and key not in ITEM_ALIASES
     ]
     rows.append([InlineKeyboardButton(text=t["back"], callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -954,10 +964,6 @@ def kb_nutrition_menu(lang: str):
         [InlineKeyboardButton(
             text=product_button_text("guide_kbzhu", lang),
             callback_data="buy_item:guide_kbzhu"
-        )],
-        [InlineKeyboardButton(
-            text=product_button_text("guide_top_foods", lang),
-            callback_data="buy_item:guide_top_foods"
         )],
         [InlineKeyboardButton(text=t["back"], callback_data="menu:guides")]
     ])
@@ -1426,7 +1432,7 @@ async def finalize_quiz(message: Message, user_id: int, lang: str, goal: str, ex
     program_key = "prog_beg_1" if experience == "beginner" else "prog_exp_1"
 
     addon_key = {
-        "bulk": "guide_top_foods",
+        "bulk": "guide_kbzhu",
         "cut": "guide_kbzhu",
         "maintain": "guide_kbzhu",
     }.get(goal, "guide_kbzhu")
@@ -1462,6 +1468,7 @@ async def process_buy_item(callback: CallbackQuery):
     await callback.answer()
 
     item_key = callback.data.split(":")[1]
+    item_key = ITEM_ALIASES.get(item_key, item_key)
     product = PRODUCTS[item_key]
     lang = get_lang(user_id)
 
@@ -1469,7 +1476,12 @@ async def process_buy_item(callback: CallbackQuery):
 
     # Товар уже куплен этим пользователем ранее — не заставляем платить снова,
     # а сразу присылаем файл бесплатно.
-    if await has_purchased(user_id, item_key):
+    already_bought = await has_purchased(user_id, item_key)
+    # Купившие старый гайд по продуктам получают объединённый без доплаты.
+    for old_key, new_key in ITEM_ALIASES.items():
+        if new_key == item_key and not already_bought:
+            already_bought = await has_purchased(user_id, old_key)
+    if already_bought:
         await callback.message.answer(
             TEXTS[lang]["already_purchased"].format(title=title),
             parse_mode="Markdown"
@@ -1521,6 +1533,7 @@ async def process_gift_item(callback: CallbackQuery):
     await callback.answer()
 
     item_key = callback.data.split(":", 1)[1]
+    item_key = ITEM_ALIASES.get(item_key, item_key)
     product = PRODUCTS[item_key]
     lang = get_lang(user_id)
 
@@ -1858,6 +1871,7 @@ async def send_free_followup(telegram_id: int, item_key: str) -> None:
 
 
 async def send_abandoned_invoice_reminder(telegram_id: int, item_key: str, is_gift: bool) -> None:
+    item_key = ITEM_ALIASES.get(item_key, item_key)
     product = PRODUCTS.get(item_key)
     if product is None:
         return
